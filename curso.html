@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curso rápido de estratégias de Sudoku</title>
+<style>
+  body{margin:0;font-family:"Helvetica Neue",Arial,sans-serif;color:#121212;background:#fff;line-height:1.55}
+  header{border-bottom:1px solid #d3d3d3;padding:18px 24px}
+  header h1{font-family:Georgia,serif;margin:0;font-size:30px}
+  header p{margin:4px 0 0;color:#555}
+  header a{color:#121212}
+  .wrap{max-width:980px;margin:0 auto;padding:10px 20px 60px}
+  .toc{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0 8px}
+  .toc a{border:1px solid #121212;border-radius:16px;padding:3px 12px;font-size:13px;color:#121212;text-decoration:none}
+  .toc a:hover{background:#121212;color:#fff}
+  section{display:grid;grid-template-columns:1fr 380px;gap:28px;border-top:1px solid #e5e5e5;padding:28px 0;align-items:start}
+  section h2{font-family:Georgia,serif;margin:0 0 2px;font-size:24px}
+  .lvl{display:inline-block;font-size:12px;font-weight:700;border-radius:10px;padding:1px 9px;margin-bottom:10px;color:#fff}
+  .l1{background:#4c9a5b}.l2{background:#3d7bc4}.l3{background:#8a5cc4}.l4{background:#d97757}.l5{background:#333}.l6{background:#2f6fb5}
+  h3{font-size:14px;text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px;color:#555}
+  p{margin:0 0 8px}
+  .legend{font-size:12.5px;color:#555;margin-top:6px}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin:0 3px 0 8px;border:1px solid #ccc}
+  figure{margin:0}
+  figcaption{font-size:13px;color:#555;margin-top:6px}
+  svg{width:100%;height:auto;display:block}
+  .note{background:#fbf3ee;border-left:3px solid #d97757;padding:10px 14px;margin:14px 0;font-size:14.5px}
+  @media(max-width:820px){section{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Curso rápido de estratégias de Sudoku</h1>
+  <p>Do mais simples ao mais avançado: o nome da estratégia, quando procurá-la e como aplicar. · <a href="index.html">← Voltar ao jogo</a></p>
+</header>
+<div class="wrap">
+  <div class="note"><b>Como ler os diagramas:</b>
+    <span class="sw" style="background:#f8dccb"></span>células que formam o padrão
+    <span class="sw" style="background:#f3f3f3"></span>unidade (linha/coluna/quadrante) em análise
+    <span class="sw" style="background:#fde3e3"></span>células afetadas
+    <span class="sw" style="background:#dbe8fb"></span>grupo comparado (Phistomefel)
+    · candidatos <b style="color:#c4551f">laranja</b> = os que importam · <b style="color:#d33">vermelho riscado</b> = eliminados · <b style="color:#2b8a3e">verde</b> = resposta.
+    <br>Nos diagramas, só aparece o que interessa para a técnica; o resto do tabuleiro foi omitido.
+  </div>
+  <div class="toc" id="toc"></div>
+  <div id="lessons"></div>
+  <div class="note"><b>Ordem de busca recomendada:</b> sempre que fizer progresso, volte ao início da lista. Singles → candidatos bloqueados → pares → trincas/quadras → X-Wing / XY-Wing → Swordfish / XYZ-Wing → Retângulo Único → cadeias.
+  No jogo, os níveis seguem exatamente essa escada: Fácil (1), Médio (2), Difícil (3), Expert (4), Mestre (5).</div>
+</div>
+
+<script>
+// ---------- Renderizador de diagramas ----------
+// cells: { "r,c": {v:dígito dado} | {c:[cands], role:'base'|'hit'|'ans', key:[..], x:[eliminados], ok:[resposta]} }
+function grid(o){
+  const S=40,W=S*9+4,ns='http://www.w3.org/2000/svg';let h=`<svg viewBox="0 0 ${W} ${W}" xmlns="${ns}" font-family="Helvetica Neue,Arial">`;
+  const fill=(r,c)=>{const k=o.cells[`${r},${c}`];if(k&&k.role==='base')return'#f8dccb';if(k&&(k.role==='hit'))return'#fde3e3';if(k&&k.role==='ans')return'#dff3e3';if(k&&k.role==='ring')return'#dbe8fb';
+    const b=((r-1)/3|0)*3+((c-1)/3|0)+1;if((o.rows||[]).includes(r)||(o.cols||[]).includes(c)||(o.boxes||[]).includes(b))return'#f3f3f3';return'#fff'};
+  let t='';for(let r=1;r<=9;r++)for(let c=1;c<=9;c++){const x=2+(c-1)*S,y=2+(r-1)*S;h+=`<rect x="${x}" y="${y}" width="${S}" height="${S}" fill="${fill(r,c)}" stroke="#d3d3d3"/>`;
+    const k=o.cells[`${r},${c}`];if(!k)continue;
+    if(k.v){t+=`<text x="${x+S/2}" y="${y+S/2+9}" font-size="25" font-weight="700" text-anchor="middle" fill="#121212">${k.v}</text>`;continue}
+    for(const d of k.c){const cx=x+8+((d-1)%3)*12,cy=y+13+((d-1)/3|0)*12;
+      const isX=(k.x||[]).includes(d),isK=(k.key||[]).includes(d),isOk=(k.ok||[]).includes(d);
+      const col=isX?'#d33':isOk?'#2b8a3e':isK?'#c4551f':'#666';
+      t+=`<rect x="${cx-5.5}" y="${cy-10}" width="11" height="12" fill="${fill(r,c)}" opacity=".85"/><text x="${cx}" y="${cy}" font-size="13" font-weight="${isK||isX||isOk?700:400}" text-anchor="middle" fill="${col}">${d}</text>`;
+      if(isX)t+=`<line x1="${cx-5}" y1="${cy-4}" x2="${cx+5}" y2="${cy-4}" stroke="#d33" stroke-width="1.6"/>`}}
+  for(let i=0;i<=9;i+=3){h+=`<line x1="${2+i*S}" y1="2" x2="${2+i*S}" y2="${W-2}" stroke="#121212" stroke-width="${i%9?2:3}"/><line x1="2" y1="${2+i*S}" x2="${W-2}" y2="${2+i*S}" stroke="#121212" stroke-width="${i%9?2:3}"/>`}
+  for(const[a,b]of o.links||[]){const p=s=>{const[r,c]=s.split(',').map(Number);return[2+(c-.5)*S,2+(r-.5)*S]};const[x1,y1]=p(a),[x2,y2]=p(b);
+    h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#d97757" stroke-width="2.5" stroke-dasharray="6 4" opacity=".85"/>`}
+  return h+t+'</svg>';
+}
+
+// ---------- Lições ----------
+const L=[
+{id:'single-nu',lvl:1,name:'Single nu (Naked Single)',
+ when:'Sempre, é a primeira coisa a procurar. Útil quando uma célula está cercada de números na linha, coluna e quadrante.',
+ how:'Se uma célula só tem <b>um candidato possível</b>, ele é a resposta. Conte o que já existe na linha, na coluna e no quadrante; o que sobrar é o número.',
+ ex:'A célula central vê 1, 2 e 3 na linha; 4, 5 e 6 na coluna; 8 e 9 no quadrante. Só sobra o <b>7</b>.',
+ g:{rows:[5],cols:[5],boxes:[5],cells:{'5,1':{v:1},'5,2':{v:2},'5,9':{v:3},'1,5':{v:4},'2,5':{v:5},'9,5':{v:6},'4,4':{v:8},'6,6':{v:9},'5,5':{c:[7],role:'ans',ok:[7]}}}},
+{id:'single-oculto',lvl:1,name:'Single oculto (Hidden Single)',
+ when:'Quando um número aparece muitas vezes no tabuleiro: olhe cada quadrante (ou linha/coluna) e pergunte "onde o 5 pode ir aqui?".',
+ how:'Se, dentro de uma unidade, um número só cabe em <b>uma célula</b>, ele vai ali, mesmo que a célula tenha outros candidatos.',
+ ex:'Os 5 das linhas 2 e 3 e das colunas 2 e 3 bloqueiam o quadrante 1 inteiro, exceto o canto superior esquerdo. O 5 do quadrante tem que ir em <b>r1c1</b>.',
+ g:{boxes:[1],rows:[2,3],cols:[2,3],cells:{'2,6':{v:5},'3,8':{v:5},'6,2':{v:5},'8,3':{v:5},'1,1':{c:[2,5,6],role:'ans',ok:[5]}}}},
+{id:'bloqueados',lvl:2,name:'Candidatos bloqueados (Pointing / Claiming)',
+ when:'Depois dos singles, quando você já tem candidatos anotados. Procure números cujos candidatos num quadrante estejam todos alinhados.',
+ how:'<b>Pointing:</b> se num quadrante um número só aparece numa mesma linha (ou coluna), ele "aponta" para fora: elimine-o do resto dessa linha. <b>Claiming</b> é o inverso: se numa linha um número só aparece dentro de um quadrante, elimine-o do resto do quadrante.',
+ ex:'No quadrante 1, o 4 só aparece na linha 2. Então o 4 do quadrante 1 estará na linha 2, e nenhuma outra célula da linha 2 pode ser 4.',
+ g:{boxes:[1],rows:[2],cells:{'2,1':{c:[4,7],role:'base',key:[4]},'2,3':{c:[4,8],role:'base',key:[4]},'1,2':{c:[2,7]},'3,2':{c:[1,8]},'2,5':{c:[4,6],role:'hit',x:[4]},'2,8':{c:[1,4],role:'hit',x:[4]}}}},
+{id:'nus',lvl:3,name:'Par nu e Trinca nua (Naked Pair / Triple)',
+ when:'Quando você vê células com poucos candidatos (2 ou 3) repetidos numa mesma unidade.',
+ how:'<b>Par nu:</b> duas células da mesma unidade com exatamente os mesmos 2 candidatos; esses números ficam entre elas, então elimine-os do resto da unidade. <b>Trinca nua:</b> três células cujos candidatos, <i>somados</i>, são só 3 números (não precisa que cada uma tenha os três: {1,2}, {2,3}, {1,3} já é trinca).',
+ ex:'Linha 2: {3,7} e {3,7} formam um par, e 3 e 7 saem das outras células. Linha 8: {1,2}, {2,3} e {1,3} formam uma trinca, e 1, 2 e 3 saem do resto.',
+ g:{rows:[2,8],cells:{'2,2':{c:[3,7],role:'base',key:[3,7]},'2,6':{c:[3,7],role:'base',key:[3,7]},'2,1':{c:[1,3,7],role:'hit',x:[3,7]},'2,8':{c:[3,5,7],role:'hit',x:[3,7]},
+   '8,1':{c:[1,2],role:'base',key:[1,2]},'8,4':{c:[2,3],role:'base',key:[2,3]},'8,7':{c:[1,3],role:'base',key:[1,3]},'8,2':{c:[1,4,6],role:'hit',x:[1]},'8,9':{c:[2,3,9],role:'hit',x:[2,3]}}}},
+{id:'ocultos',lvl:3,name:'Par oculto e Trinca oculta (Hidden Pair / Triple)',
+ when:'Quando dois (ou três) números aparecem pouquíssimas vezes numa unidade, escondidos entre outros candidatos.',
+ how:'Se dois números só aparecem nas <b>mesmas duas células</b> de uma unidade, essas células são desses números, e todos os <i>outros</i> candidatos delas podem ser apagados. A trinca oculta é igual, com 3 números em 3 células.',
+ ex:'No quadrante 5, o 1 e o 6 só aparecem em r4c4 e r6c6. Essas duas células serão 1 e 6, então os outros candidatos delas (2, 8, 3 e 9) saem.',
+ g:{boxes:[5],cells:{'4,4':{c:[1,2,6,8],role:'base',key:[1,6],x:[2,8]},'6,6':{c:[1,3,6,9],role:'base',key:[1,6],x:[3,9]},'4,5':{c:[2,8]},'5,5':{c:[3,8,9]},'6,4':{c:[2,3]},'5,4':{c:[2,9]}}}},
+{id:'xwing',lvl:4,name:'X-Wing',
+ when:'Quando um número tem <b>exatamente duas posições</b> em duas colunas diferentes (ou duas linhas), e essas posições se alinham.',
+ how:'Se nas colunas A e B um número só pode ficar nas linhas X e Y, ele ocupará dois cantos opostos do retângulo. Seja qual for a diagonal, as linhas X e Y já têm esse número: elimine-o do resto dessas linhas. (Trocando linhas por colunas, vale o mesmo.)',
+ ex:'O 9 nas colunas 3 e 7 só pode estar nas linhas 2 e 6. Então o 9 sai de todas as outras células das linhas 2 e 6.',
+ g:{cols:[3,7],rows:[2,6],links:[['2,3','6,7'],['2,7','6,3']],cells:{'2,3':{c:[2,9],role:'base',key:[9]},'2,7':{c:[5,9],role:'base',key:[9]},'6,3':{c:[1,9],role:'base',key:[9]},'6,7':{c:[8,9],role:'base',key:[9]},
+   '2,5':{c:[4,9],role:'hit',x:[9]},'6,1':{c:[1,9],role:'hit',x:[9]},'6,9':{c:[5,9],role:'hit',x:[9]},'4,3':{c:[4,5]},'8,7':{c:[2,6]}}}},
+{id:'swordfish',lvl:4,name:'Swordfish',
+ when:'Quando não acha X-Wing, mas um número aparece só 2 ou 3 vezes em <b>três</b> linhas, sempre nas mesmas três colunas.',
+ how:'É o X-Wing com 3 linhas e 3 colunas. Se nas linhas A, B e C um número só cabe nas colunas X, Y e Z, cada coluna receberá um deles dentro dessas linhas: elimine-o das outras células dessas colunas. (Com 4 linhas e 4 colunas, é o <b>Jellyfish</b>.)',
+ ex:'O 4 nas linhas 1, 5 e 8 só aparece nas colunas 2, 5 e 8. Então o 4 sai do resto das colunas 2, 5 e 8.',
+ g:{rows:[1,5,8],cols:[2,5,8],cells:{'1,2':{c:[4,6],role:'base',key:[4]},'1,5':{c:[1,4],role:'base',key:[4]},'5,5':{c:[4,7],role:'base',key:[4]},'5,8':{c:[3,4],role:'base',key:[4]},'8,2':{c:[4,9],role:'base',key:[4]},'8,8':{c:[2,4],role:'base',key:[4]},
+   '3,2':{c:[4,7],role:'hit',x:[4]},'6,5':{c:[2,4],role:'hit',x:[4]},'9,8':{c:[4,6],role:'hit',x:[4]}}}},
+{id:'xywing',lvl:4,name:'XY-Wing (Y-Wing)',
+ when:'Quando há muitas células com <b>só 2 candidatos</b>. Procure uma célula {A,B} que "enxergue" uma {A,C} e uma {B,C}.',
+ how:'O <b>pivô</b> {A,B} vê duas <b>pinças</b>: {A,C} e {B,C}. Se o pivô for A, a primeira pinça vira C; se for B, a segunda vira C. Em qualquer caso, uma das pinças é C. Então qualquer célula que veja <b>as duas pinças</b> não pode ser C.',
+ ex:'Pivô r2c2 {1,2}; pinças r2c7 {1,3} e r7c2 {2,3}. A célula r7c7 vê as duas pinças, então o 3 sai dela.',
+ g:{links:[['2,2','2,7'],['2,2','7,2']],cells:{'2,2':{c:[1,2],role:'base',key:[1,2]},'2,7':{c:[1,3],role:'base',key:[3]},'7,2':{c:[2,3],role:'base',key:[3]},'7,7':{c:[3,8],role:'hit',x:[3]}}}},
+{id:'xyzwing',lvl:4,name:'XYZ-Wing',
+ when:'Parecido com o XY-Wing, mas o pivô tem 3 candidatos {A,B,C}.',
+ how:'Pivô {A,B,C} vê as pinças {A,C} e {B,C}. O C estará no pivô ou em uma das pinças, então só pode ser eliminado de células que veem <b>as três</b> (pivô e as duas pinças). Na prática, isso fica no quadrante do pivô.',
+ ex:'Pivô r5c5 {1,2,3}; pinças r4c4 {2,3} (mesmo quadrante) e r5c8 {1,3} (mesma linha). r5c4 e r5c6 veem as três células, então o 3 sai delas.',
+ g:{boxes:[5],links:[['5,5','4,4'],['5,5','5,8']],cells:{'5,5':{c:[1,2,3],role:'base',key:[3]},'4,4':{c:[2,3],role:'base',key:[3]},'5,8':{c:[1,3],role:'base',key:[3]},'5,4':{c:[3,6],role:'hit',x:[3]},'5,6':{c:[3,7],role:'hit',x:[3]}}}},
+{id:'retangulo',lvl:4,name:'Retângulo Único (Unique Rectangle)',
+ when:'Quando você vê três ou quatro células com o mesmo par de candidatos formando um retângulo em <b>exatamente dois quadrantes</b>. Só vale porque o puzzle tem solução única.',
+ how:'Se quatro cantos tivessem só {A,B}, os pares poderiam trocar de lugar e o puzzle teria duas soluções, o que é impossível. <b>Tipo 1:</b> se três cantos são {A,B} e o quarto tem extras, o quarto <i>não</i> pode ser A nem B. <b>Oculto:</b> se um canto é {A,B} e o número A tem só duas posições na linha e na coluna do canto oposto, o canto oposto não pode ser B.',
+ ex:'Três cantos são {4,7}; o quarto, r3c4, tem {4,7,9}. Para não criar o "padrão mortal", r3c4 tem que ser <b>9</b>.',
+ g:{links:[['1,1','3,4'],['1,4','3,1']],cells:{'1,1':{c:[4,7],role:'base',key:[4,7]},'1,4':{c:[4,7],role:'base',key:[4,7]},'3,1':{c:[4,7],role:'base',key:[4,7]},'3,4':{c:[4,7,9],role:'ans',x:[4,7],ok:[9]}}}},
+{id:'phistomefel',lvl:6,name:'Teorema de Phistomefel',
+ when:'Raramente decide um sudoku clássico sozinho, mas ajuda quando os <b>cantos</b> do tabuleiro estão quase completos e o <b>anel</b> em volta do quadrante central não (ou o contrário). É muito usado em variantes como Killer Sudoku.',
+ how:'Os <b>16 cantos</b> (os quatro blocos 2×2 dos cantos, em laranja) contêm <b>exatamente os mesmos números</b>, com as mesmas repetições, que o <b>anel de 16 células</b> em volta do quadrante central (em azul: linhas 3 a 7 e colunas 3 a 7, sem o quadrante central).<br><b>Por que funciona:</b> as linhas 1, 2, 8 e 9 mais as colunas 1, 2, 8 e 9 têm 8 cópias de cada número. Os 8 quadrantes de fora do centro também têm 8 cópias. Os dois grupos têm em comum as faixas das bordas; o primeiro conta os cantos duas vezes, e o segundo inclui o anel. Removendo o que é comum, sobra: <b>cantos = anel</b>.',
+ ex:'Os cantos têm 1, 2, 3, 4, 5, 6 e 7 duas vezes cada, mais um 8 e um 9. O anel já tem todos esses números, menos o <b>9</b>. Então a única célula vazia do anel, r5c7, tem que ser <b>9</b>.',
+ g:{cells:{'1,1':{v:1,role:'base'},'1,2':{v:2,role:'base'},'2,1':{v:3,role:'base'},'2,2':{v:4,role:'base'},'1,8':{v:5,role:'base'},'1,9':{v:6,role:'base'},'2,8':{v:7,role:'base'},'2,9':{v:8,role:'base'},'8,1':{v:9,role:'base'},'8,2':{v:5,role:'base'},'9,1':{v:6,role:'base'},'9,2':{v:7,role:'base'},'8,8':{v:1,role:'base'},'8,9':{v:2,role:'base'},'9,8':{v:3,role:'base'},'9,9':{v:4,role:'base'},'3,3':{v:5,role:'ring'},'3,4':{v:1,role:'ring'},'3,5':{v:2,role:'ring'},'3,6':{v:3,role:'ring'},'3,7':{v:4,role:'ring'},'7,3':{v:1,role:'ring'},'7,4':{v:6,role:'ring'},'7,5':{v:7,role:'ring'},'7,6':{v:8,role:'ring'},'7,7':{v:5,role:'ring'},'4,3':{v:4,role:'ring'},'5,3':{v:3,role:'ring'},'6,3':{v:6,role:'ring'},'4,7':{v:2,role:'ring'},'6,7':{v:7,role:'ring'},'5,7':{c:[9],role:'ans',ok:[9]}}}},
+];
+document.getElementById('lessons').innerHTML=L.map((l,i)=>`<section id="${l.id}"><div>
+  <h2>${i+1}. ${l.name}</h2><span class="lvl l${l.lvl}">${['','Fácil','Médio','Difícil','Expert','Mestre','Bônus'][l.lvl]}</span>
+  <h3>Quando usar</h3><p>${l.when}</p><h3>Como funciona</h3><p>${l.how}</p><h3>No exemplo</h3><p>${l.ex}</p></div>
+  <figure>${grid(l.g)}<figcaption>${l.name}</figcaption></figure></section>`).join('')+
+  `<section id="mestre"><div><h2>${L.length+1}. E depois? (nível Mestre)</h2><span class="lvl l5">Mestre</span>
+  <h3>Quando usar</h3><p>Quando nada acima avança. É o território dos puzzles Mestre.</p>
+  <h3>O que estudar em seguida</h3><p><b>Coloração simples:</b> pegue um número com muitos pares conjugados (unidades onde ele só tem 2 posições) e pinte em duas cores alternadas; se duas células da mesma cor se veem, essa cor é falsa.<br>
+  <b>X-Chains e XY-Chains:</b> versões longas do X-Wing e do XY-Wing, encadeando links fortes ("se não é aqui, é ali").<br>
+  <b>AIC / Forcing chains:</b> cadeias que misturam números e células; são a ferramenta geral para os puzzles mais difíceis.</p></div>
+  <figure style="align-self:center;color:#555;font-size:14px">Dica: antes de partir para cadeias, refaça a varredura completa. É comum ter deixado passar um par ou um candidato bloqueado.</figure></section>`;
+document.getElementById('toc').innerHTML=L.map((l,i)=>`<a href="#${l.id}">${i+1}. ${l.name.split(' (')[0]}</a>`).join('')+`<a href="#mestre">${L.length+1}. Mestre</a>`;
+</script>
+</body>
+</html>
