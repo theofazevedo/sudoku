@@ -37,8 +37,8 @@
   .notes span{display:flex;align-items:center;justify-content:center}
   .notes span.on{color:var(--ink)}
   .notes span.off{color:transparent}
-  .notes span.off:hover{color:rgba(0,0,0,.32)}
-  .notes span:hover{background:rgba(0,0,0,.08);border-radius:3px}
+  .cell.sel .notes span.off:hover{color:rgba(0,0,0,.32)}
+  .cell.sel .notes span:hover{background:rgba(0,0,0,.08);border-radius:3px}
   #stats{position:fixed;inset:0;background:rgba(255,255,255,.85);display:none;align-items:center;justify-content:center}
   #stats>div{background:#fff;border:1px solid var(--line);box-shadow:0 4px 20px rgba(0,0,0,.15);padding:28px 32px;border-radius:6px;min-width:320px}
   #stats h2{font-family:Georgia,serif;margin:0 0 12px}
@@ -90,7 +90,7 @@
       <button id="autoNotes">Auto-anotar</button><button id="reset">Reiniciar</button>
       <button id="autoCheck" style="grid-column:1/3">Auto-verificar: desligado</button>
     </div>
-    <small style="color:#666">Clique na posição de um candidato em qualquer célula vazia para ligá-lo ou desligá-lo.<br>Teclado: 1–9, setas, Backspace, N alterna anotações, Ctrl+Z desfaz.</small>
+    <small style="color:#666">Clique numa célula para selecioná-la; depois clique na posição de um candidato para ligá-lo ou desligá-lo.<br>Teclado: 1–9, setas, Backspace, N alterna anotações, Ctrl+Z desfaz.</small>
   </aside>
 </main>
 <div id="stats"><div><h2>Seu histórico</h2><div id="statsBody"></div><small style="color:#666">Salvo apenas neste navegador.</small><br><button id="statsClose">Fechar</button></div></div>
@@ -121,7 +121,7 @@ function generate(level,n){const p=[...PUZZLES[level][n-1]].map(Number);return{p
 let S={};let AUTO=false;const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const board=$('board'),pad=$('pad');
-for(let i=0;i<81;i++){const d=document.createElement('div');d.className=`cell r${i/9|0} c${i%9}`;d.onclick=e=>{const n=+(e.target.dataset&&e.target.dataset.n);if(n&&!S.done&&!S.paused&&!S.vals[i]){push();S.notes[i].has(n)?S.notes[i].delete(n):S.notes[i].add(n);save()}S.sel=i;render()};board.appendChild(d)}
+for(let i=0;i<81;i++){const d=document.createElement('div');d.className=`cell r${i/9|0} c${i%9}`;d.onclick=e=>{const n=+(e.target.dataset&&e.target.dataset.n);if(S.sel===i&&n&&!S.done&&!S.paused&&!S.vals[i]){push();S.notes[i].has(n)?S.notes[i].delete(n):S.notes[i].add(n);save()}S.sel=i;render()};board.appendChild(d)}
 for(let v=1;v<=9;v++){const b=document.createElement('button');b.textContent=v;b.onclick=()=>input(v);pad.appendChild(b)}
 for(let n=1;n<=PER_LEVEL;n++){const o=document.createElement('option');o.value=n;o.textContent='Puzzle #'+n;$('pick').appendChild(o)}
 $('date').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
