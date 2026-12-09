@@ -81,6 +81,11 @@
   #login .row button.pri{background:var(--ink);color:#fff}
   #login .err{color:var(--err);font-size:13px;min-height:18px}
   #login a{font-size:13px;color:#555;cursor:pointer;text-decoration:underline}
+  #fair{position:fixed;inset:0;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;z-index:10}
+  #fair>div{background:#fff;border:1px solid var(--line);box-shadow:0 4px 20px rgba(0,0,0,.15);padding:28px 32px;border-radius:6px;max-width:400px;text-align:center}
+  #fair h2{font-family:Georgia,serif;margin:0 0 10px}
+  #fair p{font-size:15px;line-height:1.5;margin:0 0 10px;color:#333}
+  #fair button{margin-top:8px;padding:10px 26px;border-radius:20px;border:none;background:var(--ink);color:#fff;font-weight:700;cursor:pointer;font-size:15px}
 </style>
 </head>
 <body>
@@ -113,6 +118,11 @@
   </aside>
 </main>
 <div id="stats"><div><h2>Seu histórico</h2><div id="statsBody"></div><small style="color:#666">Salvo apenas neste navegador.</small><br><button id="statsClose">Fechar</button></div></div>
+<div id="fair"><div><h2>Jogo limpo 🤝</h2>
+  <p>Este sudoku é para <b>se divertir</b> e <b>se desafiar</b>.</p>
+  <p>Por favor, não use resolvedores, aplicativos ou ajuda de fora para resolver os puzzles. O ranking só tem graça se cada tempo for de verdade.</p>
+  <p style="color:#777;font-size:13px">Vale errar, pensar, apagar e tentar de novo. Bom jogo!</p>
+  <button id="fairOk">Combinado, vou jogar limpo</button></div></div>
 <div id="login"><div><h2>Entrar</h2><p class="muted" style="margin:0 0 8px;font-size:13px;color:#666">Entre para aparecer no ranking de cada puzzle.</p>
   <input id="lgName" placeholder="Apelido" maxlength="20" autocomplete="username">
   <input id="lgPin" placeholder="PIN de 4 dígitos" maxlength="4" inputmode="numeric" type="password" autocomplete="current-password">
@@ -206,7 +216,7 @@ function render(){
   $('mNormal').classList.toggle('on',!S.notesMode);$('mNotes').classList.toggle('on',S.notesMode);
 }
 const fmt=t=>`${t/3600|0?(t/3600|0)+':':''}${String((t/60|0)%60).padStart(t>=3600?2:1,'0')}:${String(t%60).padStart(2,'0')}`;
-setInterval(()=>{if(!S.done&&!S.paused&&!document.hidden){S.time++;$('timer').textContent=fmt(S.time);if(S.time%5===0)save()}else $('timer').textContent=fmt(S.time)},1000);
+setInterval(()=>{if(!S.done&&!S.paused&&!document.hidden&&$('fair').style.display==='none'){S.time++;$('timer').textContent=fmt(S.time);if(S.time%5===0)save()}else $('timer').textContent=fmt(S.time)},1000);
 
 // ---------- Controles ----------
 document.querySelectorAll('.diff').forEach(b=>b.onclick=()=>load(b.dataset.d,1+Math.floor(Math.random()*PER_LEVEL)));
@@ -253,7 +263,8 @@ async function refreshBoard(){const body=$('rankBody');if(!ONLINE){body.innerHTM
   catch(e){if(id===boardReq)body.innerHTML='Sem conexão com o ranking.'}}
 async function loadCounts(lv){try{const rows=await rpc('sudoku_level_counts',{p_level:lv});COUNTS[lv]=Object.fromEntries(rows.map(r=>[r.n,r]));if(S.level===lv){const v=$('pick').value;labelOptions();$('pick').value=v}}catch(e){}}
 $('rankRefresh').onclick=()=>refreshBoard();
-paintUser();if(ONLINE&&!AUTH&&!store.get('sudoku2-skiplogin'))openLogin();
+paintUser();
+$('fairOk').onclick=()=>{$('fair').style.display='none';if(ONLINE&&!AUTH&&!store.get('sudoku2-skiplogin'))openLogin()};
 $('statsBtn').onclick=showStats;$('statsClose').onclick=()=>$('stats').style.display='none';
 $('next').onclick=()=>load(S.level,S.n%PER_LEVEL+1);
 document.addEventListener('keydown',e=>{
