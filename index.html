@@ -63,10 +63,28 @@
   #modal button{margin-top:16px;padding:10px 24px;border-radius:20px;border:none;background:var(--ink);color:#fff;font-weight:700;cursor:pointer}
   .paused #board .cell{color:transparent!important}
   .paused #board .notes{visibility:hidden}
+  .account{margin-left:auto;font-size:14px;display:flex;gap:10px;align-items:center}
+  .account button{background:none;border:1px solid var(--ink);border-radius:16px;padding:4px 14px;cursor:pointer;font-weight:700}
+  .beta{background:#d97757;color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:1px 7px;vertical-align:middle}
+  #rank{border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+  #rank h4{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between}
+  #rank ol{margin:0;padding-left:22px;font-size:14px}
+  #rank li{padding:2px 0}
+  #rank li.me{font-weight:700;color:#c4551f}
+  #rank .muted{color:#777;font-size:13px}
+  #login{position:fixed;inset:0;background:rgba(255,255,255,.9);display:none;align-items:center;justify-content:center;z-index:5}
+  #login>div{background:#fff;border:1px solid var(--line);box-shadow:0 4px 20px rgba(0,0,0,.15);padding:28px 32px;border-radius:6px;width:320px}
+  #login h2{font-family:Georgia,serif;margin:0 0 6px}
+  #login input{width:100%;padding:10px;margin:6px 0;border:1px solid var(--line);border-radius:4px;font-size:16px}
+  #login .row{display:flex;gap:8px;margin-top:8px}
+  #login .row button{flex:1;padding:10px;border-radius:20px;border:1px solid var(--ink);background:#fff;font-weight:700;cursor:pointer}
+  #login .row button.pri{background:var(--ink);color:#fff}
+  #login .err{color:var(--err);font-size:13px;min-height:18px}
+  #login a{font-size:13px;color:#555;cursor:pointer;text-decoration:underline}
 </style>
 </head>
 <body>
-<header><h1>Sudoku</h1><span class="date" id="date"></span></header>
+<header><h1>Sudoku</h1><span class="date" id="date"></span><div class="account" id="user"></div></header>
 <nav>
   <button class="diff" data-d="easy">Fácil</button>
   <button class="diff" data-d="medium">Médio</button>
@@ -82,6 +100,7 @@
 <main>
   <div id="board"></div>
   <aside>
+    <div id="rank"><h4><span>Ranking deste puzzle</span><span id="rankRefresh" style="cursor:pointer" title="Atualizar">↻</span></h4><div id="rankBody" class="muted">Carregando…</div></div>
     <div class="mode"><button id="mNormal" class="on">Normal</button><button id="mNotes">Anotações</button></div>
     <div class="pad" id="pad"></div>
     <div class="actions">
@@ -94,7 +113,13 @@
   </aside>
 </main>
 <div id="stats"><div><h2>Seu histórico</h2><div id="statsBody"></div><small style="color:#666">Salvo apenas neste navegador.</small><br><button id="statsClose">Fechar</button></div></div>
-<div id="modal"><div><h2>Parabéns!</h2><p id="msg"></p><button id="next">Próximo puzzle</button></div></div>
+<div id="login"><div><h2>Entrar</h2><p class="muted" style="margin:0 0 8px;font-size:13px;color:#666">Entre para aparecer no ranking de cada puzzle.</p>
+  <input id="lgName" placeholder="Apelido" maxlength="20" autocomplete="username">
+  <input id="lgPin" placeholder="PIN de 4 dígitos" maxlength="4" inputmode="numeric" type="password" autocomplete="current-password">
+  <div class="err" id="lgErr"></div>
+  <div class="row"><button class="pri" id="lgIn">Entrar</button><button id="lgNew">Criar conta</button></div>
+  <p style="margin:12px 0 0;text-align:center"><a id="lgSkip">Jogar sem conta</a></p></div></div>
+<div id="modal"><div><h2>Parabéns!</h2><p id="msg"></p><p id="msg2" style="color:#c4551f;font-size:14px"></p><button id="next">Próximo puzzle</button></div></div>
 
 <script>
 // ---------- Gerador determinístico (seed) com solução única ----------
@@ -117,6 +142,14 @@ function solve(g,r,limit=2){let count=0;const sol=[];
   })();return{count,sol}}
 function generate(level,n){const p=[...PUZZLES[level][n-1]].map(Number);return{puzzle:p,solution:solve([...p],null,1).sol}}
 
+// ---------- Online (Supabase) ----------
+const SUPA_URL='https://cycxggdcbqrxiroxdzls.supabase.co';
+const SUPA_KEY='sb_publishable_YvGlr3EvPCiC8AtvHv_V_Q_UxHmVEW7';
+const ONLINE=!SUPA_URL.startsWith('COLE');
+async function rpc(fn,args){const r=await fetch(SUPA_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:Object.assign({apikey:SUPA_KEY,'Content-Type':'application/json'},SUPA_KEY.startsWith('eyJ')?{Authorization:'Bearer '+SUPA_KEY}:{}),body:JSON.stringify(args)});
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||('Erro '+r.status));return j}
+let AUTH=null,COUNTS={};
+function esc(t){return String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
 // ---------- Estado ----------
 let S={};let AUTO=false;const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
@@ -127,14 +160,14 @@ for(let n=1;n<=PER_LEVEL;n++){const o=document.createElement('option');o.value=n
 $('date').textContent=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 
 function key(){return`sudoku2-${S.level}-${S.n}`}
-function save(){store.set(key(),JSON.stringify({vals:S.vals,notes:S.notes.map(s=>[...s]),time:S.time,done:S.done}));store.set('sudoku2-last',JSON.stringify({level:S.level,n:S.n}))}
+function save(){store.set(key(),JSON.stringify({vals:S.vals,notes:S.notes.map(s=>[...s]),time:S.time,done:S.done,hints:S.hints||0}));store.set('sudoku2-last',JSON.stringify({level:S.level,n:S.n}))}
 function load(level,n){
   const{puzzle,solution}=generate(level,n);
   S={level,n,puzzle,solution,vals:[...puzzle],notes:[...Array(81)].map(()=>new Set()),sel:puzzle.indexOf(0),notesMode:S.notesMode||false,hist:[],time:0,done:false,paused:false,checked:false};
   const saved=JSON.parse(store.get(key())||'null');
-  if(saved){S.vals=saved.vals;S.notes=saved.notes.map(a=>new Set(a));S.time=saved.time;S.done=saved.done}
+  if(saved){S.vals=saved.vals;S.notes=saved.notes.map(a=>new Set(a));S.time=saved.time;S.done=saved.done;S.hints=saved.hints||0}
   document.querySelectorAll('.diff').forEach(b=>b.classList.toggle('on',b.dataset.d===level));
-  labelOptions();$('pick').value=n;$('info').textContent=`${LEVELS[level].label} · #${n}`;
+  S.hints=S.hints||0;labelOptions();$('pick').value=n;refreshBoard();$('info').textContent=`${LEVELS[level].label} · #${n}`;
   $('modal').style.display='none';document.body.classList.remove('paused');$('pause').textContent='Pausar';
   render();
 }
@@ -147,12 +180,12 @@ function input(v){
 }
 function erase(){const i=S.sel;if(S.done||i==null||S.puzzle[i])return;push();S.vals[i]=0;S.notes[i].clear();after()}
 function after(){
-  if(!S.done&&S.vals.every((v,i)=>v===S.solution[i])){S.done=true;recordWin();$('msg').textContent=`Você resolveu o ${LEVELS[S.level].label} #${S.n} em ${fmt(S.time)}.`;$('modal').style.display='flex'}
+  if(!S.done&&S.vals.every((v,i)=>v===S.solution[i])){S.done=true;recordWin();submitWin();$('msg').textContent=`Você resolveu o ${LEVELS[S.level].label} #${S.n} em ${fmt(S.time)}.`;$('modal').style.display='flex'}
   save();render();
 }
 function getStats(){try{return JSON.parse(store.get('sudoku2-stats')||'{}')}catch(e){return{}}}
 function recordWin(){const st=getStats(),k=S.level+'-'+S.n,o=st[k];st[k]={time:o?Math.min(o.time,S.time):S.time,date:o?o.date:new Date().toISOString()};store.set('sudoku2-stats',JSON.stringify(st));labelOptions()}
-function labelOptions(){const st=getStats();[...$('pick').options].forEach(o=>{const k=S.level+'-'+o.value,sv=store.get('sudoku2-'+k);let m='';if(st[k])m=' ✓ '+fmt(st[k].time);else if(sv){try{if(JSON.parse(sv).done)m=' ✓';else m=' • em andamento'}catch(e){}}o.textContent='Puzzle #'+o.value+m})}
+function labelOptions(){const st=getStats();[...$('pick').options].forEach(o=>{const k=S.level+'-'+o.value,sv=store.get('sudoku2-'+k);let m='';if(st[k])m=' ✓ '+fmt(st[k].time);else if(sv){try{if(JSON.parse(sv).done)m=' ✓';else m=' • em andamento'}catch(e){}}const c=(COUNTS[S.level]||{})[o.value];if(c)m+=' · 👥'+c.players;o.textContent='Puzzle #'+o.value+m})}
 function showStats(){const st=getStats();let h='<table><tr><th>Nível</th><th>Resolvidos</th><th>Melhor</th><th>Média</th><th>Em andamento</th></tr>';
   for(const l of Object.keys(LEVELS)){const ts=[];let prog=0;for(let n=1;n<=PER_LEVEL;n++){const k=l+'-'+n;if(st[k])ts.push(st[k].time);else{const sv=store.get('sudoku2-'+k);if(sv){try{JSON.parse(sv).done?ts.push(null):prog++}catch(e){}}}}
     const t=ts.filter(x=>x!=null);h+=`<tr><td>${LEVELS[l].label}</td><td>${ts.length}/${PER_LEVEL}</td><td>${t.length?fmt(Math.min(...t)):'–'}</td><td>${t.length?fmt(Math.round(t.reduce((a,b)=>a+b,0)/t.length)):'–'}</td><td>${prog}</td></tr>`}
@@ -182,7 +215,7 @@ $('rand').onclick=()=>load(S.level,1+Math.floor(Math.random()*PER_LEVEL));
 $('mNormal').onclick=()=>{S.notesMode=false;render()};$('mNotes').onclick=()=>{S.notesMode=true;render()};
 $('undo').onclick=()=>{const h=S.hist.pop();if(h&&!S.done){S.vals=h.vals;S.notes=h.notes;save();render()}};
 $('erase').onclick=erase;
-$('hint').onclick=()=>{if(S.done)return;let i=S.sel;if(i==null||S.vals[i]===S.solution[i])i=S.vals.findIndex((v,k)=>v!==S.solution[k]);if(i<0)return;push();S.sel=i;S.vals[i]=S.solution[i];S.notes[i].clear();after()};
+$('hint').onclick=()=>{if(S.done)return;S.hints=(S.hints||0)+1;let i=S.sel;if(i==null||S.vals[i]===S.solution[i])i=S.vals.findIndex((v,k)=>v!==S.solution[k]);if(i<0)return;push();S.sel=i;S.vals[i]=S.solution[i];S.notes[i].clear();after()};
 $('check').onclick=()=>{S.checked=true;render();const n=S.vals.filter((v,i)=>v&&!S.puzzle[i]&&v!==S.solution[i]).length;$('info').textContent=n?`${n} erro(s) marcado(s)`:'Tudo certo até aqui!'};
 $('autoNotes').onclick=()=>{if(S.done)return;push();for(let i=0;i<81;i++)if(!S.vals[i]){S.notes[i]=new Set();for(let v=1;v<=9;v++)if(ok(S.vals,i,v))S.notes[i].add(v)}save();render()};
 $('reset').onclick=()=>{if(!confirm('Reiniciar este puzzle?'))return;store.del(key());load(S.level,S.n)};
@@ -190,6 +223,37 @@ $('pause').onclick=()=>{S.paused=!S.paused;document.body.classList.toggle('pause
 AUTO=store.get('sudoku2-autocheck')==='1';
 function paintAuto(){$('autoCheck').classList.toggle('on',AUTO);$('autoCheck').textContent='Auto-verificar: '+(AUTO?'ligado':'desligado')}
 $('autoCheck').onclick=()=>{AUTO=!AUTO;store.set('sudoku2-autocheck',AUTO?'1':'0');paintAuto();render()};paintAuto();
+try{AUTH=JSON.parse(store.get('sudoku2-auth')||'null')}catch(e){AUTH=null}
+function paintUser(){$('user').innerHTML=AUTH?`<span>Olá, <b>${esc(AUTH.name)}</b></span><button id="logout">Sair</button>`:`<button id="loginBtn">Entrar</button>`;
+  if(AUTH)$('logout').onclick=()=>{AUTH=null;store.del('sudoku2-auth');paintUser();refreshBoard()};else $('loginBtn').onclick=()=>openLogin()}
+function openLogin(){$('lgErr').textContent='';$('login').style.display='flex';$('lgName').focus()}
+async function doAuth(fn){const name=$('lgName').value.trim(),pin=$('lgPin').value.trim();$('lgErr').textContent='';
+  if(!ONLINE){$('lgErr').textContent='Ranking ainda não configurado.';return}
+  try{const r=await rpc(fn,{p_name:name,p_pin:pin});const row=r&&r[0];if(!row)throw new Error('PIN incorreto');AUTH={token:row.token,name:row.name};store.set('sudoku2-auth',JSON.stringify(AUTH));
+    $('login').style.display='none';$('lgPin').value='';paintUser();await syncLocal();refreshBoard()}catch(e){$('lgErr').textContent=e.message}}
+$('lgIn').onclick=()=>doAuth('sudoku_login');$('lgNew').onclick=()=>doAuth('sudoku_register');
+$('lgPin').onkeydown=e=>{if(e.key==='Enter')doAuth('sudoku_login')};
+$('lgSkip').onclick=()=>{$('login').style.display='none';store.set('sudoku2-skiplogin','1')};
+// envia vitórias já registradas neste navegador (sem dicas) ao entrar
+async function syncLocal(){const st=getStats();for(const[k,v]of Object.entries(st)){const[lv,n]=k.split('-');const sv=JSON.parse(store.get('sudoku2-'+k)||'{}');
+  if(sv.hints)continue;try{await rpc('sudoku_submit',{p_token:AUTH.token,p_level:lv,p_n:+n,p_time:Math.max(1,v.time)})}catch(e){}}}
+async function submitWin(){$('msg2').textContent='';if(!ONLINE)return;
+  if(S.hints){$('msg2').textContent='Você usou dica neste puzzle, então o tempo não entra no ranking.';return}
+  if(!AUTH){$('msg2').textContent='Entre na sua conta para registrar este tempo no ranking.';return}
+  try{await rpc('sudoku_submit',{p_token:AUTH.token,p_level:S.level,p_n:S.n,p_time:Math.max(1,S.time)});$('msg2').textContent='Tempo registrado no ranking!';refreshBoard()}
+  catch(e){$('msg2').textContent='Não foi possível registrar: '+e.message;if(/Sessão/.test(e.message)){AUTH=null;store.del('sudoku2-auth');paintUser()}}}
+let boardReq=0;
+async function refreshBoard(){const body=$('rankBody');if(!ONLINE){body.innerHTML='Ranking ainda não configurado.';return}
+  const id=++boardReq,lv=S.level,n=S.n;body.className='muted';body.innerHTML='Carregando…';
+  try{const rows=await rpc('sudoku_board',{p_level:lv,p_n:n});if(id!==boardReq)return;
+    if(!rows.length){body.innerHTML='Ninguém resolveu ainda. Seja o primeiro!';return}
+    body.className='';body.innerHTML='<ol>'+rows.slice(0,10).map(r=>`<li class="${AUTH&&r.name.toLowerCase()===AUTH.name.toLowerCase()?'me':''}">${esc(r.name)} — ${fmt(r.time_s)}</li>`).join('')+'</ol>'+
+      (rows.length>10?`<div class="muted">+${rows.length-10} jogadores</div>`:'')+(S.done?'':`<div class="muted" style="margin-top:6px">Tempo a bater: <b>${fmt(rows[0].time_s)}</b></div>`);
+    loadCounts(lv)}
+  catch(e){if(id===boardReq)body.innerHTML='Sem conexão com o ranking.'}}
+async function loadCounts(lv){try{const rows=await rpc('sudoku_level_counts',{p_level:lv});COUNTS[lv]=Object.fromEntries(rows.map(r=>[r.n,r]));if(S.level===lv){const v=$('pick').value;labelOptions();$('pick').value=v}}catch(e){}}
+$('rankRefresh').onclick=()=>refreshBoard();
+paintUser();if(ONLINE&&!AUTH&&!store.get('sudoku2-skiplogin'))openLogin();
 $('statsBtn').onclick=showStats;$('statsClose').onclick=()=>$('stats').style.display='none';
 $('next').onclick=()=>load(S.level,S.n%PER_LEVEL+1);
 document.addEventListener('keydown',e=>{
